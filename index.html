@@ -83,7 +83,7 @@ const E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=nul
 const D=864e5,now=new Date(),T=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
 const ms=s=>Date.parse(s),fd=t=>new Date(t).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'2-digit',timeZone:'UTC'});
 $('#today').textContent=fd(T);
-let db,data={projects:[],activities:[],variations:[]},got={},cur=null,tab='activities';
+let db,data={projects:[],activities:[],variations:[],risks:[]},got={},cur=null,tab='activities';
 const planned=a=>{const s=ms(a.start),f=ms(a.finish);return T<s?0:T>=f?100:(T-s)/(f-s)*100};
 function calc(pid){const A=data.activities.filter(a=>a.pid===pid);let w=0,p=0,c=0,b=0,f=0;
  for(const a of A){const k=+a.weight||1;w+=k;p+=k*planned(a);c+=k*(+a.pct||0);b=Math.max(b,ms(a.finish));f=Math.max(f,ms(a.forecast))}
@@ -95,7 +95,7 @@ function stats(list){const s=E('div','stats');for(const[v,l]of list){const d=E('
 function render(){const V=$('#view'),B=$('#topbtn');V.replaceChildren();B.replaceChildren();
  if(!db)return;
  const p=data.projects.find(x=>x.id===cur);if(!p)cur=null;
- if(!cur){B.append(btn('+ New project','p',()=>edit('projects')));
+ if(!cur){B.style.cssText='display:flex;gap:8px';B.append(btn('Reports',null,()=>report()),btn('+ New project','p',()=>edit('projects')));
   const K=data.projects.map(x=>[x,calc(x.id)]),cnt=n=>K.filter(([,k])=>rag(k)[0]===n).length;
   V.append(stats([[K.length,'Projects'],[cnt('On track'),'On track'],[cnt('At risk'),'At risk'],[cnt('Critical'),'Critical']]));
   const L=E('div','list');
@@ -106,11 +106,11 @@ function render(){const V=$('#view'),B=$('#topbtn');V.replaceChildren();B.replac
   if(!K.length)L.append(E('div','empty','No projects yet. Tap “New project” to add your first camp.'));
   V.append(L);return}
  B.append(btn('← All projects',null,()=>{cur=null;render()}));
- const k=calc(cur),h=E('div','row');h.style.marginTop='16px';h.append(E('h2',null,p.name),btn('Edit project',null,()=>edit('projects',p)));V.append(h);
+ const k=calc(cur),h=E('div','row');h.style.marginTop='16px';h.append(E('h2',null,p.name),btn('Report',null,()=>report(cur)),btn('Edit project',null,()=>edit('projects',p)));V.append(h);
  const vs=data.variations.filter(v=>v.pid===cur),ap=vs.filter(v=>v.status==='Approved');
  V.append(stats([[k.n?k.c.toFixed(0)+'% / '+k.p.toFixed(0)+'%':'–','Actual / planned'],[k.n?k.spi.toFixed(2):'–','SPI (1.00 = on plan)'],[k.n?(k.delay>0?'+'+k.delay+' d':k.delay+' d'):'–',k.n?'Forecast finish '+fd(k.f):'Finish variance'],['AED '+ap.reduce((s,v)=>s+(+v.cost||0),0).toLocaleString('en'),'Approved variations']]));
- const tb=E('div','tabs');for(const[id,l]of[['activities','Schedule'],['variations','Scope variations ('+vs.length+')']]){const b=btn(l,null,()=>{tab=id;render()});b.setAttribute('aria-pressed',tab===id);tb.append(b)}
- tb.append(btn(tab==='activities'?'+ Activity':'+ Variation','p',()=>edit(tab)));V.append(tb);
+ const tb=E('div','tabs');for(const[id,l]of[['activities','Schedule'],['variations','Scope variations ('+vs.length+')'],['risks','Risks ('+data.risks.filter(r=>r.pid===cur).length+')']]){const b=btn(l,null,()=>{tab=id;render()});b.setAttribute('aria-pressed',tab===id);tb.append(b)}
+ tb.append(btn({activities:'+ Activity',variations:'+ Variation',risks:'+ Risk'}[tab],'p',()=>edit(tab)));V.append(tb);
  const L=E('div','list');
  if(tab==='activities'){const A=data.activities.filter(a=>a.pid===cur).sort((a,b)=>ms(a.start)-ms(b.start));
   const lo=Math.min(...A.map(a=>ms(a.start))),hi=Math.max(...A.map(a=>Math.max(ms(a.finish),ms(a.forecast)))),x=t=>(t-lo)/(hi-lo)*100;
@@ -123,16 +123,57 @@ function render(){const V=$('#view'),B=$('#topbtn');V.replaceChildren();B.replac
    if(T>=lo&&T<=hi){const u=E('u');u.style.left=x(T)+'%';g.append(u)}
    it.append(r,g,E('div','m',`${fd(ms(a.start))} → ${fd(ms(a.finish))} · forecast ${fd(ms(a.forecast))}${late>0?' (+'+late+' d)':''}`),E('div','m',`${a.pct}% done, ${planned(a).toFixed(0)}% planned · weight ${a.weight}${a.owner?' · '+a.owner:''}`));L.append(it)}
   if(!A.length)L.append(E('div','empty','No activities yet. Add the main activities or milestones for this camp.'))
+ }else if(tab==='risks'){const R=data.risks.filter(r=>r.pid===cur).sort((a,b)=>score(b)-score(a));
+  if(riskErr)L.append(E('div','empty','Risks need one more step: publish the updated security rules in Firebase (see Help, “Admin: enable the risk register”).'));
+  for(const r of R){const it=btn('','item',()=>edit('risks',r));it.style.setProperty('--s',r.status==='Closed'?'var(--muted)':lvl(r)[1]);
+   const h=E('div','row');h.append(E('b',null,r.title),E('span','pill',r.status==='Closed'?'Closed':lvl(r)[0]+' '+score(r)));
+   it.append(h,E('div','m',[r.mitigation,r.owner,r.due&&'due '+fd(ms(r.due))].filter(Boolean).join(' · ')));L.append(it)}
+  if(!R.length&&!riskErr)L.append(E('div','empty','No risks logged for this project.'))
  }else{for(const v of vs){const col=v.status==='Approved'?'var(--ok)':v.status==='Rejected'?'var(--bad)':'var(--warn)';
    const it=btn('','item',()=>edit('variations',v));it.style.setProperty('--s',col);
    const r=E('div','row');r.append(E('b',null,v.no+' · '+v.title),E('span','pill',v.status));
    it.append(r,E('div','m',`AED ${(+v.cost||0).toLocaleString('en')} · ${+v.days||0} days time impact`));L.append(it)}
   if(!vs.length)L.append(E('div','empty','No scope variations logged for this project.'))}
  V.append(L)}
-const F={projects:['project',[['name','Project name'],['location','Location'],['manager','Project lead']]],
+const score=r=>parseInt(r.prob)*parseInt(r.impact);
+const lvl=r=>score(r)>=15?['High','var(--bad)']:score(r)>=8?['Medium','var(--warn)']:['Low','var(--ok)'];
+const SC=['1 Very low','2 Low','3 Medium','4 High','5 Very high'];
+const F={risks:['risk',[['title','Risk description'],['prob','Probability',SC],['impact','Impact',SC],['mitigation','Mitigation action'],['owner','Action owner'],['due','Action due date','date'],['status','Status',['Open','Monitoring','Closed']]]],projects:['project',[['name','Project name'],['location','Location'],['manager','Project lead']]],
  activities:['activity',[['name','Activity or milestone'],['owner','Responsible'],['start','Baseline start','date'],['finish','Baseline finish','date'],['forecast','Forecast (or actual) finish','date'],['weight','Weight (share of project work)','number'],['pct','Actual progress %','number']]],
  variations:['variation',[['no','Variation no.'],['title','Description'],['cost','Cost impact (AED)','number'],['days','Time impact (days)','number'],['status','Status',['Draft','Submitted','Approved','Rejected']]]]};
 let ed=null,armed=false;
+function buildReport(type,pid){const P=data.projects.filter(p=>!pid||p.id===pid),o=[];
+ o.push(({weekly:'WEEKLY PROJECT UPDATE',schedule:'SCHEDULE UPDATE',risk:'RISK REPORT'})[type],'Status date: '+fd(T),'');
+ if(!P.length)o.push('No projects recorded.');
+ for(const p of P){const k=calc(p.id),A=data.activities.filter(a=>a.pid===p.id),V=data.variations.filter(v=>v.pid===p.id),R=data.risks.filter(r=>r.pid===p.id&&r.status!=='Closed').sort((a,b)=>score(b)-score(a));
+  o.push('■ '+p.name+(p.location?' ('+p.location+')':''));
+  if(p.manager)o.push('Project lead: '+p.manager);
+  if(type!=='risk'){o.push('Status: '+rag(k)[0]);
+   if(k.n)o.push(`Progress: ${k.c.toFixed(0)}% actual vs ${k.p.toFixed(0)}% planned (SPI ${k.spi.toFixed(2)})`,`Baseline finish: ${fd(k.b)} | Forecast finish: ${fd(k.f)} | ${k.delay>0?k.delay+' days late':'No delay'}`);
+   else o.push('No activities recorded.')}
+  if(type==='schedule')for(const a of A.sort((a,b)=>ms(a.start)-ms(b.start))){const l=Math.round((ms(a.forecast)-ms(a.finish))/D);
+   o.push(`- ${a.name}: ${a.pct}% done (planned ${planned(a).toFixed(0)}%), baseline ${fd(ms(a.finish))}, forecast ${fd(ms(a.forecast))}${l>0?' (+'+l+' days)':''}`)}
+  if(type==='weekly'){const att=A.filter(a=>a.pct<100&&(ms(a.forecast)>ms(a.finish)||planned(a)-a.pct>5));
+   o.push('Needs attention:');if(!att.length)o.push('- No delayed activities');
+   for(const a of att)o.push(`- ${a.name}: ${a.pct}% done vs ${planned(a).toFixed(0)}% planned, forecast ${fd(ms(a.forecast))}`);
+   const ap=V.filter(v=>v.status==='Approved'),pe=V.filter(v=>v.status==='Submitted'),sum=x=>'AED '+x.reduce((s,v)=>s+(+v.cost||0),0).toLocaleString('en');
+   o.push(`Variations: ${ap.length} approved (${sum(ap)}), ${pe.length} awaiting approval (${sum(pe)})`);
+   if(riskErr)o.push('Risks: not available');else{o.push(`Open risks: ${R.length}`);for(const r of R.slice(0,3))o.push(`- [${lvl(r)[0]}] ${r.title}`)}}
+  if(type==='risk'){if(riskErr)o.push('Risk data is not available.');else if(!R.length)o.push('No open risks.');
+   else R.forEach((r,i)=>{o.push(`${i+1}. [${lvl(r)[0]}, score ${score(r)}] ${r.title}`,`   Probability: ${r.prob} | Impact: ${r.impact} | ${r.status}`);
+    if(r.mitigation)o.push('   Mitigation: '+r.mitigation);if(r.owner||r.due)o.push('   Owner: '+(r.owner||'-')+(r.due?' | Due: '+fd(ms(r.due)):''))})}
+  o.push('')}
+ return o.join('\n').trim()}
+function report(pid){const d=E('dialog'),h=E('h2',null,'Report'),s=E('select'),t=E('textarea'),a=E('div','acts'),n=E('div','m');
+ for(const[v,l]of[['weekly','Weekly update'],['schedule','Schedule update'],['risk','Risk report']]){const x=E('option',null,l);x.value=v;s.append(x)}
+ const q=E('select');for(const[v,l]of[['','All projects'],...data.projects.map(p=>[p.id,p.name])]){const x=E('option',null,l);x.value=v;q.append(x)}q.value=pid||'';
+ s.id='r-type';q.id='r-proj';t.id='r-text';t.style.cssText='width:100%;height:40vh;font:13px/1.45 var(--body);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:9px';
+ const up=()=>{t.value=buildReport(s.value,q.value);n.textContent=''};s.onchange=q.onchange=up;up();
+ const open=u=>{const l=E('a');l.href=u;l.target='_blank';l.rel='noopener';l.click()};
+ a.append(btn('Close',null,()=>d.remove()),btn('Copy',null,async()=>{try{await navigator.clipboard.writeText(t.value);n.textContent='Copied.'}catch(e){t.select();n.textContent='Select the text and copy it.'}}),
+  btn('Email',null,()=>{location.href='mailto:?subject='+encodeURIComponent(s.selectedOptions[0].text+' - '+fd(T))+'&body='+encodeURIComponent(t.value)}),
+  btn('WhatsApp','p',()=>open('https://wa.me/?text='+encodeURIComponent(t.value))));
+ const b=E('div');b.style.cssText='display:grid;gap:10px';b.append(h,s,q,E('div','m','You can edit the text before sending.'),t,n,a);d.append(b);d.onclose=()=>d.remove();document.body.append(d);d.showModal()}
 function edit(col,doc){ed={col,doc};armed=false;$('#err').textContent='';$('#dt').textContent=(doc?'Edit ':'New ')+F[col][0];
  const box=$('#fields');box.replaceChildren();
  for(const[key,lab,ty]of F[col][1]){const l=E('label',null,lab);let i;
@@ -142,12 +183,12 @@ function edit(col,doc){ed={col,doc};armed=false;$('#err').textContent='';$('#dt'
  $('#del').hidden=!doc;$('#del').textContent='Delete';$('#dlg').showModal()}
 $('#cancel').onclick=()=>$('#dlg').close();
 $('#del').onclick=async()=>{if(!armed){armed=true;$('#del').textContent='Tap again to delete';return}
- try{if(ed.col==='projects'){for(const c of['activities','variations'])for(const d of data[c].filter(d=>d.pid===ed.doc.id))await db.doc(c+'/'+d.id).delete()}
+ try{if(ed.col==='projects'){for(const c of['activities','variations',...(riskErr?[]:['risks'])])for(const d of data[c].filter(d=>d.pid===ed.doc.id))await db.doc(c+'/'+d.id).delete()}
   await db.doc(ed.col+'/'+ed.doc.id).delete();$('#dlg').close()}catch(e){$('#err').textContent='Could not delete. You may only have view access.'}};
 $('#form').onsubmit=async e=>{e.preventDefault();const o={},err=m=>$('#err').textContent=m;
  for(const[key,,ty]of F[ed.col][1]){let v=$('#f-'+key).value.trim();o[key]=ty==='number'?(+v||0):v}
  if(ed.col==='projects'&&!o.name)return err('Enter a project name.');
- if(ed.col==='variations'&&!o.title)return err('Enter a description.');
+ if((ed.col==='variations'||ed.col==='risks')&&!o.title)return err('Enter a description.');
  if(ed.col==='activities'){if(!o.name)return err('Enter the activity name.');if(!o.start||!o.finish)return err('Enter the baseline start and finish dates.');if(!o.forecast)o.forecast=o.finish;
   if(ms(o.finish)<ms(o.start)||ms(o.forecast)<ms(o.start))return err('Finish dates must be on or after the start date.');
   if(o.pct<0||o.pct>100)return err('Progress must be between 0 and 100.');if(o.weight<=0)return err('Weight must be more than 0.')}
@@ -166,11 +207,11 @@ function localDb(){const K='camp-control-v1',subs={};let st={};
   doc:p=>{const[c,id]=p.split('/');return{set:async o=>save(c,x=>x[id]=o),delete:async()=>save(c,x=>{delete x[id]})}}}}
 function fireDb(fs){const soon=p=>Promise.race([p,new Promise(r=>setTimeout(r,2500))]);
  return{collection:c=>fs.collection(c),doc:p=>({set:o=>soon(fs.doc(p).set(o)),delete:()=>soon(fs.doc(p).delete())})}}
-let unsubs=[];
+let unsubs=[],riskErr=false;
 function listen(){got={};const t=setTimeout(()=>msg('Data is taking longer than usual to load. Check your connection.'),10000);
  for(const c of Object.keys(data))unsubs.push(db.collection(c).onSnapshot(s=>{data[c]=s.docs.map(d=>({...d.data(),id:d.id}));got[c]=1;
-  if(Object.keys(got).length===3){clearTimeout(t);msg(window.FIREBASE_CONFIG?'':'Setup mode: data is saved on this device only until Firebase is connected.');render()}},
-  e=>{clearTimeout(t);msg(e&&e.code==='permission-denied'?'You are signed in but not yet on the team list. Send this ID to your admin: '+firebase.auth().currentUser.uid:'Could not load the data. Reopen the app to try again.')}))}
+  if(Object.keys(got).length===4){clearTimeout(t);msg(window.FIREBASE_CONFIG?'':'Setup mode: data is saved on this device only until Firebase is connected.');render()}},
+  e=>{if(c==='risks'){riskErr=true;got[c]=1;if(Object.keys(got).length===4){clearTimeout(t);msg('');render()}return}clearTimeout(t);msg(e&&e.code==='permission-denied'?'You are signed in but not yet on the team list. Send this ID to your admin: '+firebase.auth().currentUser.uid:'Could not load the data. Reopen the app to try again.')}))}
 const load=src=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=no;document.head.append(e)});
 (async()=>{
  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
@@ -184,7 +225,7 @@ const load=src=>new Promise((ok,no)=>{const e=document.createElement('script');e
   try{await firebase.auth().signInWithEmailAndPassword($('#email').value,$('#pass').value)}catch(x){$('#lerr').textContent='Could not sign in. Check your email, password and connection.'}};
  const out=btn('Sign out',null,()=>firebase.auth().signOut());out.style.marginTop='24px';out.hidden=true;$('.wrap').append(out);
  firebase.auth().onAuthStateChanged(u=>{unsubs.forEach(f=>f());unsubs=[];
-  data={projects:[],activities:[],variations:[]};cur=null;out.hidden=!u;show(!u);
+  data={projects:[],activities:[],variations:[],risks:[]};cur=null;riskErr=false;out.hidden=!u;show(!u);
   if(u){db=fireDb(fs);msg('Loading projects…');listen()}else{db=null;msg('');if($('#dlg').open)$('#dlg').close();render()}});
 })();
 </script>

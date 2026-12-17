@@ -8,5 +8,6 @@ service cloud.firestore {
     match /projects/{id}   { allow read, write: if member(); }
     match /activities/{id} { allow read, write: if member(); }
     match /variations/{id} { allow read, write: if member(); }
+    match /risks/{id}      { allow read, write: if member(); }
   }
 }
