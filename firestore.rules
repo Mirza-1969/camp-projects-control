@@ -1,14 +1,28 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function memberDoc() {
+      return get(/databases/$(database)/documents/members/$(request.auth.uid)).data;
+    }
     function member() {
-      return request.auth != null &&
+      return signedIn() &&
         exists(/databases/$(database)/documents/members/$(request.auth.uid));
     }
-    match /projects/{id}   { allow read, write: if member(); }
-    match /activities/{id} { allow read, write: if member(); }
-    match /variations/{id} { allow read, write: if member(); }
-    match /risks/{id}      { allow read, write: if member(); }
-    match /procurement/{id} { allow read, write: if member(); }
+    function editor() { return member() && memberDoc().get('role', 'viewer') in ['editor', 'admin']; }
+    function admin()  { return member() && memberDoc().get('role', 'viewer') == 'admin'; }
+
+    match /members/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+    match /projects/{id}    { allow read: if member(); allow create, update: if editor(); allow delete: if admin(); }
+    match /activities/{id}  { allow read: if member(); allow create, update: if editor(); allow delete: if admin(); }
+    match /variations/{id}  { allow read: if member(); allow create, update: if editor(); allow delete: if admin(); }
+    match /risks/{id}       { allow read: if member(); allow create, update: if editor(); allow delete: if admin(); }
+    match /procurement/{id} { allow read: if member(); allow create, update: if editor(); allow delete: if admin(); }
+    match /issues/{id}      { allow read: if member(); allow create, update: if editor(); allow delete: if admin(); }
+    match /snapshots/{id}   { allow read: if member(); allow create, update: if editor(); allow delete: if admin(); }
+    match /changes/{id}     { allow read: if member(); allow create: if editor(); allow update, delete: if false; }
   }
 }
