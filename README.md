@@ -11,6 +11,7 @@ Schedule and scope control for multiple camp projects. Installable web app (PWA)
 - Weighted planned vs actual progress, SPI and finish delay
 - Activities with baseline and forecast timeline bars
 - Scope variations with cost (AED), time impact and approval status
+- Procurement tracker: required-on-site vs expected delivery, supplier, PO and value
 - Risk register with probability x impact scoring
 - Weekly, schedule and risk reports to send by WhatsApp or email
 - Shared live data for approved team members via Firebase
